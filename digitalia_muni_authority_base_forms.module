@@ -1,0 +1,77 @@
+<?php
+
+/**
+ * @file
+ * Primary module hooks for digitalia_muni_authority_base_forms module.
+ */
+
+use Drupal\Core\Form\FormStateInterface;
+
+/**
+ * Implements hook_form_alter().
+ * Adds links to edit Author Name nodes from Author node edit form and vice versa.
+ */
+function digitalia_muni_authority_base_forms_form_alter(&$form, \Drupal\Core\Form\FormStateInterface $form_state, $form_id) {
+
+  if ($form_id == 'node_author_name_edit_form') {
+    if ($form['field_author_id']['widget']['0']['target_id']['#default_value']) {
+      $author_id = $form['field_author_id']['widget']['0']['target_id']['#default_value']->id();
+      $link = "<a href='/en/node/$author_id/edit' target='_blank'>Edit Author ID</a>";
+      $form['field_author_id']['widget']['0']['target_id']['#description'] = $link;
+    }
+  }
+
+  if ($form_id == 'node_author_edit_form') {
+    $author_id = $form_state->getformObject()->getEntity()->id();
+    $query = \Drupal::entityQuery('node')->condition('field_author_id', $author_id);
+    $query->accessCheck(TRUE);
+    $names_nids = $query->execute();
+
+    $text = "<a href='/node/add/author_name?edit[field_author_id][widget][0][target_id]=$author_id' target='_blank'>Add author name</a><br><br>";
+
+    $names = \Drupal\node\Entity\Node::loadMultiple($names_nids);
+    foreach ($names as $name) {
+      $author_name = $name->getTitle();
+      $nid = $name->id();
+      $link = "<a href='/en/node/$nid/edit' target='_blank'>Edit \"$author_name\"</a>";
+      $text = $text.$link.'<br>';
+    }
+    $form['title']['#suffix'] = $text;
+  }
+}
+
+/**
+ * Implements hook_views_pre_render().
+ * Adds link attributes to Author Name view in Entity Browser.
+ */
+function digitalia_muni_authority_base_forms_views_pre_render(\Drupal\views\ViewExecutable $view) {
+  if ($view->id() == "dk_ff_author_names" && $view->current_display == 'entity_browser_1') {
+
+    $uuid = $view->getExposedInput()['uuid'];
+    $original_path = $view->getExposedInput()['original_path'];
+    $url = 'entity-browser/modal/browse_author_names?uuid='.$uuid.'&original_path='.$original_path.'#0';
+
+    $attributes = array('onclick' => "
+       var author = {{ field_author_id__target_id }};
+       document.cookie='author='+author;
+       document.getElementById('edit-tab-selector-a06b6ac6-001d-4acf-a686-8ea61713965f').click();
+    ");
+
+    $view->field['field_author_id']->options['alter']['link_attributes'] = $attributes;
+    $view->field['field_author_id']->options['alter']['path'] = $url;
+  }
+}
+
+/**
+ * Implements hook_entity_form_alter().
+ * Sets Author ID field value in Author Name node form based on cookie value.
+ */
+function digitalia_muni_authority_base_forms_inline_entity_form_entity_form_alter(array &$entity_form, FormStateInterface &$form_state) {
+  if ($entity_form['#entity_type'] == 'node') {
+    if (isset($_COOKIE['author'])) {
+      $author_id = $_COOKIE['author'];
+      echo "<script>document.cookie='author=;';</script>";
+      $entity_form['field_author_id']['widget'][0]['target_id']['#default_value'] = \Drupal\node\Entity\Node::load($author_id);
+    }
+  }
+}
